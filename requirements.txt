@@ -1,0 +1,6 @@
+google-search-results
+crawl4ai
+beautifulsoup4
+pandas
+python-dotenv
+aiohttp
