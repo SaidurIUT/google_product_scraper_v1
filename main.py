@@ -1,86 +1,113 @@
-# main.py
+# main.py (UPDATED - No special cases)
 
 import asyncio
 import sys
 import pandas as pd
 import os
-from google_search import get_product_urls_no_api
+from site_crawler import crawl_site_directly
 from extractor import ProductExtractor
 
 async def main():
-    # Check environment variables
-    print("🔧 Checking environment setup...")
+    print("="*80)
+    print("🤖 UNIVERSAL PRODUCT SCRAPER")
+    print("   Works with ANY e-commerce website")
+    print("="*80)
+    
+    # Check environment
     llm_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     model = os.getenv("OLLAMA_MODEL", "llama3")
-    print(f"   LLM URL: {llm_url}")
-    print(f"   Model: {model}\n")
+    print(f"\n🔧 LLM: {model} at {llm_url}")
     
     if len(sys.argv) < 3:
-        print("Usage: python main.py <site> <query>")
-        print("Example: python main.py ghorerbazar.com honey")
+        print("\n📖 Usage: python main.py <website> <search_term> [max_products]")
+        print("\n💡 Examples:")
+        print("   python main.py ghorerbazar.com honey 5")
+        print("   python main.py etsy.com handmade 10")
+        print("   python main.py ebay.com laptop 5")
+        print("   python main.py https://www.target.com toys")
         return
 
     target_site = sys.argv[1]
     search_query = sys.argv[2]
+    max_products = int(sys.argv[3]) if len(sys.argv) > 3 else 5
     
-    print(f"🔍 Step 1: Searching Google for '{search_query}' links on {target_site}...")
+    print(f"\n🎯 Target: {target_site}")
+    print(f"🔍 Search: '{search_query}'")
+    print(f"📊 Max Products: {max_products}")
+    print("="*80)
     
-    # Get URLs from Google search
-    urls = await get_product_urls_no_api(target_site, search_query)
+    # STEP 1: Find Products
+    print(f"\n{'='*80}")
+    print(f"STEP 1: INTELLIGENT SITE CRAWL")
+    print(f"{'='*80}\n")
+    
+    urls = await crawl_site_directly(target_site, search_query, max_products)
     
     if not urls:
-        print("❌ No URLs found. Google might be blocking the request or no results exist.")
+        print(f"\n{'='*80}")
+        print("❌ NO PRODUCTS FOUND")
+        print(f"{'='*80}")
+        print("\n💡 Possible reasons:")
+        print("   • Search term doesn't match any products")
+        print("   • Site uses heavy JavaScript (try headless=False)")
+        print("   • Site blocks bots (needs more advanced techniques)")
+        print("   • Products are behind login/authentication")
+        print("\n🔧 Try:")
+        print("   1. Different search term")
+        print("   2. Check if site is accessible")
+        print("   3. Use browser DevTools to inspect product pages")
         return
 
-    print(f"✅ Found {len(urls)} links.\n")
-    print(f"📋 URLs to scrape:")
+    print(f"\n{'='*80}")
+    print(f"✅ FOUND {len(urls)} PRODUCT(S)")
+    print(f"{'='*80}\n")
+    
     for i, url in enumerate(urls, 1):
         print(f"   {i}. {url}")
     
-    print(f"\n🤖 Step 2: Extracting product details with LLM...")
+    # STEP 2: Extract Details
+    print(f"\n{'='*80}")
+    print(f"STEP 2: LLM EXTRACTION")
+    print(f"{'='*80}\n")
     
     extractor = ProductExtractor()
     all_products = []
     
     for i, url in enumerate(urls, 1):
-        # Skip common non-product pages
-        skip_patterns = ['/cart', '/checkout', '/my-account', '/category', '/collections']
-        if any(pattern in url.lower() for pattern in skip_patterns):
-            print(f"\n[{i}/{len(urls)}] ⏭️  Skipping non-product page: {url}")
-            continue
-        
-        print(f"\n[{i}/{len(urls)}] 📥 Scraping: {url}")
+        print(f"[{i}/{len(urls)}] Extracting: {url}")
         details = await extractor.scrape_details(url)
         
         if details:
             all_products.append(details)
+            print(f"   ✅ {details.get('title', 'N/A')[:60]}\n")
         else:
-            print(f"      ❌ Failed to extract product details")
+            print(f"   ❌ Extraction failed\n")
         
-        # Small delay to be nice to the server
         await asyncio.sleep(1)
 
-    print("\n" + "="*80)
+    # STEP 3: Results
+    print(f"{'='*80}")
+    print(f"FINAL RESULTS")
+    print(f"{'='*80}\n")
+    
     if all_products:
-        print(f"✅ Successfully extracted {len(all_products)} product(s):\n")
         df = pd.DataFrame(all_products)
         pd.set_option('display.max_colwidth', 60)
-        pd.set_option('display.width', 120)
         print(df.to_string(index=False))
         
-        # Save to CSV
-        output_file = f"{target_site.replace('.', '_')}_{search_query}_products.csv"
+        # Save
+        safe_domain = target_site.replace('https://', '').replace('http://', '').replace('.', '_').replace('/', '_')
+        output_file = f"{safe_domain}_{search_query}_products.csv"
         df.to_csv(output_file, index=False)
-        print(f"\n💾 Saved to: {output_file}")
+        
+        print(f"\n💾 Saved: {output_file}")
+        print(f"📈 Success Rate: {len(all_products)}/{len(urls)} ({100*len(all_products)/len(urls):.0f}%)")
     else:
-        print("❌ Failed to extract data from any of the discovered links.")
-        print("\n🔍 Troubleshooting tips:")
-        print("   1. Make sure Ollama is running: ollama serve")
-        print("   2. Verify your model is available: ollama list")
-        print("   3. Check environment variables:")
-        print(f"      OLLAMA_BASE_URL={llm_url}")
-        print(f"      OLLAMA_MODEL={model}")
-        print("   4. Test Ollama directly: curl http://localhost:11434/api/tags")
+        print("❌ No data extracted")
+        print("\n💡 LLM extraction failed. Check:")
+        print("   • Ollama is running: ollama serve")
+        print("   • Model is loaded: ollama list")
+        print("   • Test: python test_ollama.py")
     
     print("="*80)
 
